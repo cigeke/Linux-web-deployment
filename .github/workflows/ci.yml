@@ -1,4 +1,4 @@
-name: Linux Web Deployment CI
+name: Linux Web Deployment CI/CD
 
 on:
   push:
@@ -7,6 +7,9 @@ on:
   pull_request:
     branches:
       - main
+
+permissions:
+  contents: read
 
 jobs:
   test-and-security:
@@ -38,3 +41,35 @@ jobs:
 
       - name: Run Automated Tests
         run: python -m pytest -v
+
+  deploy:
+    name: Deploy to Ubuntu WSL
+    needs: test-and-security
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Application Files
+        run: |
+          rsync -a \
+            --exclude='venv/' \
+            --exclude='.git/' \
+            --exclude='.pytest_cache/' \
+            --exclude='__pycache__/' \
+            --exclude='.ruff_cache/' \
+            --exclude='.env' \
+            "$GITHUB_WORKSPACE/" \
+            "/home/noah-dev/projects/linux-web-deployment/"
+
+      - name: Install Production Dependencies
+        run: |
+          /home/noah-dev/projects/linux-web-deployment/venv/bin/pip install \
+            -r /home/noah-dev/projects/linux-web-deployment/requirements.txt
+
+      - name: Restart and Verify Deployment
+        run: |
+          sudo -n /usr/local/sbin/restart-linux-web-deployment
